@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/crossgg/ncmm-qqbot/releases"><img src="https://img.shields.io/github/v/release/crossgg/ncmm-qqbot?color=10b981&label=Release" alt="Release"></a>
-  <a href="https://github.com/crossgg/ncmm-qqbot/actions"><img src="https://img.shields.io/github/actions/workflow/status/crossgg/ncmm-qqbot/release.yml?label=CI%2FCD" alt="Build Status"></a>
+  <a href="https://github.com/crossgg/ncmm-bot/releases"><img src="https://img.shields.io/github/v/release/crossgg/ncmm-bot?color=10b981&label=Release" alt="Release"></a>
+  <a href="https://github.com/crossgg/ncmm-bot/actions"><img src="https://img.shields.io/github/actions/workflow/status/crossgg/ncmm-bot/release.yml?label=CI%2FCD" alt="Build Status"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License">
 </p>
 
@@ -58,7 +58,7 @@ ncmm plugin install crossgg/ncmm-bot#qqbot
 
 ### 方式三：Release 安装包离线/上传安装
 
-1. 前往 [Releases 页面](https://github.com/crossgg/ncmm-qqbot/releases) 下载适合您系统架构的压缩包；
+1. 前往 [Releases 页面](https://github.com/crossgg/ncmm-bot/releases) 下载适合您系统架构的 `ncmm-qqbot_*` 压缩包；
 2. 在 `ncmm web` 插件中心点击 **【上传插件包】**，或直接解压至 `plugins/ncmm-qqbot` 目录即可。
 
 ---
@@ -165,17 +165,15 @@ webhook:
 ### 1. 本地编译
 
 ```bash
-# 进入插件源码目录
-cd plugins/ncmm-qqbot
+# 进入聚合仓库源码目录
+cd plugins/ncmm-bot
 
-# 依赖拉取
-go mod tidy
+# 一键编译输出到 plugins/ncmm-{qqbot,tgbot,feishu}/
+go run ./scripts/build.go
 
-# 编译 Windows 版本
-go build -o ncmm-qqbot.exe .
-
-# 编译 Linux 版本 (跨平台交叉编译)
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ncmm-qqbot .
+# 或单独编译 Windows / Linux 版本
+go build -o ncmm-qqbot.exe ./qqbot
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ncmm-qqbot ./qqbot
 ```
 
 ### 2. 发布新版本 (GitHub Actions + GoReleaser)
