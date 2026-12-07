@@ -1,0 +1,81 @@
+{
+  "name": "tgbot",
+  "type": "daemon",
+  "title": "Telegram 机器人助手",
+  "version": "1.1.0",
+  "description": "基于 Telegram Bot Long Polling 的常驻伴生插件，零公网端口映射，支持代理/API 反代、二维码图片+按钮扫码、iOS 免滑块短信登录、快捷内联按钮与通知中继推送",
+  "author": "crossgg",
+  "recommendedCron": "",
+  "params": [
+    {
+      "name": "auto_notify",
+      "label": "开启系统通知推送",
+      "type": "boolean",
+      "default": true,
+      "description": "开启后自动在宿主 notify.yaml 的 webhooks 列表中注册本插件通知渠道（多机器人共存互不冲突）"
+    },
+    {
+      "name": "bot_token",
+      "label": "Telegram Bot Token",
+      "type": "string",
+      "default": "",
+      "description": "在 Telegram 找 @BotFather 创建机器人后获得的 Token（形如 123456:ABC-DEF...）"
+    },
+    {
+      "name": "admin_chat_id",
+      "label": "管理员 Chat ID",
+      "type": "string",
+      "default": "",
+      "description": "私聊机器人发送 /myid 获取，或直接发 /bind 绑定；支持英文逗号分隔多位管理员"
+    },
+    {
+      "name": "proxy",
+      "label": "网络代理地址（可选）",
+      "type": "string",
+      "default": "",
+      "description": "支持 HTTP / HTTPS / SOCKS5 代理，如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
+    },
+    {
+      "name": "api_host",
+      "label": "API 反代地址（可选）",
+      "type": "string",
+      "default": "",
+      "description": "留空使用官方 https://api.telegram.org；国内网络可填自建反代地址"
+    },
+    {
+      "name": "exec_timeout_minutes",
+      "label": "后台任务超时（分钟）",
+      "type": "number",
+      "default": 60,
+      "description": "远程执行 /run、/yunbei、/exec 等后台任务的最大等待时长，默认 60 分钟"
+    },
+    {
+      "name": "port",
+      "label": "本地中继端口",
+      "type": "number",
+      "default": 5607,
+      "description": "本地回环内部通信端口（默认 127.0.0.1:5607，无需对外映射）"
+    },
+    {
+      "name": "host",
+      "label": "监听地址",
+      "type": "string",
+      "default": "127.0.0.1",
+      "description": "监听地址（默认 127.0.0.1 仅限本机；若需局域网访问独立面板可填 0.0.0.0）"
+    },
+    {
+      "name": "ncmm_exe",
+      "label": "宿主程序路径 (ncmm_exe)",
+      "type": "string",
+      "default": "",
+      "description": "ncmm 宿主可执行程序路径（留空自动探测）"
+    },
+    {
+      "name": "ncmm_home",
+      "label": "宿主数据主目录 (ncmm_home)",
+      "type": "string",
+      "default": "",
+      "description": "ncmm 宿主配置与数据主目录（留空自动探测）"
+    }
+  ]
+}

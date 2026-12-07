@@ -1,0 +1,85 @@
+{
+  "name": "feishu",
+  "type": "daemon",
+  "title": "飞书机器人助手",
+  "version": "1.1.0",
+  "description": "基于飞书开放平台官方长连接的常驻伴生插件，零公网端口映射，支持飞书国内版与国际版 Lark、彩色交互卡片通知、二维码图片+按钮扫码、iOS 免滑块短信登录与 Cookie 文件自动更新",
+  "author": "crossgg",
+  "recommendedCron": "",
+  "params": [
+    {
+      "name": "auto_notify",
+      "label": "开启系统通知推送",
+      "type": "boolean",
+      "default": true,
+      "description": "开启后自动在宿主 notify.yaml 的 webhooks 列表中注册本插件通知渠道（多机器人共存互不冲突）"
+    },
+    {
+      "name": "domain",
+      "label": "平台版本",
+      "type": "select",
+      "options": [
+        { "label": "飞书（国内版 open.feishu.cn）", "value": "feishu" },
+        { "label": "Lark（海外国际版 open.larksuite.com）", "value": "lark" }
+      ],
+      "default": "feishu",
+      "description": "国内账号默认选「飞书」，海外版账号切换为「Lark」即可"
+    },
+    {
+      "name": "app_id",
+      "label": "飞书应用 App ID",
+      "type": "string",
+      "default": "",
+      "description": "飞书开放平台自建应用的 App ID（形如 cli_xxxxxxxx）"
+    },
+    {
+      "name": "app_secret",
+      "label": "飞书应用 App Secret",
+      "type": "string",
+      "default": "",
+      "description": "飞书开放平台自建应用的 App Secret"
+    },
+    {
+      "name": "admin_open_id",
+      "label": "管理员 Open ID",
+      "type": "string",
+      "default": "",
+      "description": "飞书私聊机器人发送 /myid 获取或发 /bind 绑定；支持英文逗号分隔多位管理员"
+    },
+    {
+      "name": "exec_timeout_minutes",
+      "label": "后台任务超时（分钟）",
+      "type": "number",
+      "default": 60,
+      "description": "远程执行 /run、/yunbei、/exec 等后台任务的最大等待时长，默认 60 分钟"
+    },
+    {
+      "name": "port",
+      "label": "本地中继端口",
+      "type": "number",
+      "default": 5608,
+      "description": "本地回环内部通信端口（默认 127.0.0.1:5608，无需对外映射）"
+    },
+    {
+      "name": "host",
+      "label": "监听地址",
+      "type": "string",
+      "default": "127.0.0.1",
+      "description": "监听地址（默认 127.0.0.1 仅限本机；若需局域网访问独立面板可填 0.0.0.0）"
+    },
+    {
+      "name": "ncmm_exe",
+      "label": "宿主程序路径 (ncmm_exe)",
+      "type": "string",
+      "default": "",
+      "description": "ncmm 宿主可执行程序路径（留空自动探测）"
+    },
+    {
+      "name": "ncmm_home",
+      "label": "宿主数据主目录 (ncmm_home)",
+      "type": "string",
+      "default": "",
+      "description": "ncmm 宿主配置与数据主目录（留空自动探测）"
+    }
+  ]
+}

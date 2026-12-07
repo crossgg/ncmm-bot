@@ -1,0 +1,30 @@
+# NCMM 飞书 / Lark 机器人配置文件示例
+# 提示: 启动后可直接在 ncmm web 插件中心或浏览器打开 http://127.0.0.1:5608 在线填写，无需手动编辑！
+
+# 是否自动在宿主 notify.yaml 的 webhooks 列表中配置并启用本插件通知渠道
+auto_notify: true
+
+# 平台版本: feishu（国内版，默认）或 lark（海外国际版）
+domain: "feishu"
+
+# 飞书开放平台自建应用的 App ID（形如 cli_xxxxxxxx）
+app_id: ""
+
+# 飞书开放平台自建应用的 App Secret
+app_secret: ""
+
+# 管理员 Open ID（私聊机器人发送 /myid 获取或发 /bind 绑定；支持英文逗号分隔多位管理员）
+admin_open_id: ""
+
+# 后台任务执行超时时间（分钟，默认 60）
+exec_timeout_minutes: 60
+
+# 本地服务端口（默认 5608，与 QQ 机器人 5606 / TG 机器人 5607 错开）
+port: 5608
+
+# 监听地址（默认 127.0.0.1 仅限本机）
+host: "127.0.0.1"
+
+# ncmm 宿主主目录与可执行文件路径（留空自动探测）
+ncmm_home: ""
+ncmm_exe: ""

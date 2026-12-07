@@ -1,0 +1,148 @@
+# .goreleaser.yaml for ncmm-bot (多机器人插件统一打包发布)
+version: 2
+
+project_name: ncmm-bot
+
+dist: ./dist
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  # ==================== 1. QQ 机器人 (ncmm-qqbot) ====================
+  - id: ncmm-qqbot-windows
+    env: [ CGO_ENABLED=0 ]
+    main: ./qqbot
+    binary: ncmm-qqbot
+    ldflags: [ -s -w ]
+    goos: [ windows ]
+    goarch: [ amd64, arm64 ]
+
+  - id: ncmm-qqbot-unix
+    env: [ CGO_ENABLED=0 ]
+    main: ./qqbot
+    binary: ncmm-qqbot
+    ldflags: [ -s -w ]
+    goos: [ linux, darwin ]
+    goarch: [ amd64, arm64 ]
+
+  # ==================== 2. Telegram 机器人 (ncmm-tgbot) ====================
+  - id: ncmm-tgbot-windows
+    env: [ CGO_ENABLED=0 ]
+    main: ./tgbot
+    binary: ncmm-tgbot
+    ldflags: [ -s -w ]
+    goos: [ windows ]
+    goarch: [ amd64, arm64 ]
+
+  - id: ncmm-tgbot-unix
+    env: [ CGO_ENABLED=0 ]
+    main: ./tgbot
+    binary: ncmm-tgbot
+    ldflags: [ -s -w ]
+    goos: [ linux, darwin ]
+    goarch: [ amd64, arm64 ]
+
+  # ==================== 3. 飞书 / Lark 机器人 (ncmm-feishu) ====================
+  - id: ncmm-feishu-windows
+    env: [ CGO_ENABLED=0 ]
+    main: ./feishu
+    binary: ncmm-feishu
+    ldflags: [ -s -w ]
+    goos: [ windows ]
+    goarch: [ amd64, arm64 ]
+
+  - id: ncmm-feishu-unix
+    env: [ CGO_ENABLED=0 ]
+    main: ./feishu
+    binary: ncmm-feishu
+    ldflags: [ -s -w ]
+    goos: [ linux, darwin ]
+    goarch: [ amd64, arm64 ]
+
+archives:
+  # QQ Bot
+  - id: ncmm-qqbot-windows
+    ids: [ ncmm-qqbot-windows ]
+    formats: [ zip ]
+    name_template: >-
+      ncmm-qqbot_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: qqbot/README.md
+        strip_parent: true
+      - src: qqbot/plugin.json
+        strip_parent: true
+      - src: qqbot/config.yaml.example
+        strip_parent: true
+
+  - id: ncmm-qqbot-unix
+    ids: [ ncmm-qqbot-unix ]
+    formats: [ tar.gz ]
+    name_template: >-
+      ncmm-qqbot_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: qqbot/README.md
+        strip_parent: true
+      - src: qqbot/plugin.json
+        strip_parent: true
+      - src: qqbot/config.yaml.example
+        strip_parent: true
+
+  # Telegram Bot
+  - id: ncmm-tgbot-windows
+    ids: [ ncmm-tgbot-windows ]
+    formats: [ zip ]
+    name_template: >-
+      ncmm-tgbot_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: tgbot/README.md
+        strip_parent: true
+      - src: tgbot/plugin.json
+        strip_parent: true
+      - src: tgbot/config.yaml.example
+        strip_parent: true
+
+  - id: ncmm-tgbot-unix
+    ids: [ ncmm-tgbot-unix ]
+    formats: [ tar.gz ]
+    name_template: >-
+      ncmm-tgbot_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: tgbot/README.md
+        strip_parent: true
+      - src: tgbot/plugin.json
+        strip_parent: true
+      - src: tgbot/config.yaml.example
+        strip_parent: true
+
+  # Feishu / Lark Bot
+  - id: ncmm-feishu-windows
+    ids: [ ncmm-feishu-windows ]
+    formats: [ zip ]
+    name_template: >-
+      ncmm-feishu_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: feishu/README.md
+        strip_parent: true
+      - src: feishu/plugin.json
+        strip_parent: true
+      - src: feishu/config.yaml.example
+        strip_parent: true
+
+  - id: ncmm-feishu-unix
+    ids: [ ncmm-feishu-unix ]
+    formats: [ tar.gz ]
+    name_template: >-
+      ncmm-feishu_{{ title .Os }}_{{- if eq .Arch "amd64" }}x86_64{{- else }}{{ .Arch }}{{ end }}
+    files:
+      - src: feishu/README.md
+        strip_parent: true
+      - src: feishu/plugin.json
+        strip_parent: true
+      - src: feishu/config.yaml.example
+        strip_parent: true
+
+changelog:
+  use: github
+  sort: asc

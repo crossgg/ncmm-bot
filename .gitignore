@@ -1,0 +1,10 @@
+*.exe
+*.log
+*.log.old
+config.yaml
+config.yaml.tmp
+tmp/
+dist/
+.idea/
+.vscode/
+.DS_Store
