@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/crossgg/ncmm-bot/qqbot/bot"
 	"github.com/crossgg/ncmm-bot/qqbot/handler"
 	"github.com/crossgg/ncmm-bot/qqbot/server"
+	"gopkg.in/yaml.v3"
 )
 
 type App struct {
@@ -179,6 +183,88 @@ func (a *App) Stop() {
 	a.gw.Stop()
 }
 
+func readStdinDraftConfig(cfgPath string) Config {
+	var cfg Config
+	if data, err := os.ReadFile(cfgPath); err == nil {
+		_ = yaml.Unmarshal(data, &cfg)
+	}
+	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
+		if raw, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10)); err == nil {
+			raw = bytes.TrimSpace(raw)
+			if len(raw) > 0 && string(raw) != "{}" {
+				var draft Config
+				if json.Unmarshal(raw, &draft) == nil {
+					var present map[string]json.RawMessage
+					_ = json.Unmarshal(raw, &present)
+					if _, ok := present["app_id"]; ok {
+						cfg.AppID = draft.AppID
+					}
+					if _, ok := present["client_secret"]; ok {
+						cfg.ClientSecret = draft.ClientSecret
+					}
+					if _, ok := present["admin_openid"]; ok {
+						cfg.AdminOpenID = draft.AdminOpenID
+					}
+				}
+			}
+		}
+	}
+	return cfg
+}
+
+func writeTestJSON(success bool, msg, errStr string) {
+	out := map[string]any{"success": success}
+	if msg != "" {
+		out["message"] = msg
+	}
+	if errStr != "" {
+		out["error"] = errStr
+	}
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+}
+
+func runOneShotTest(action, cfgPath string) {
+	cfg := readStdinDraftConfig(cfgPath)
+	cli := bot.NewClient(cfg.AppID, cfg.ClientSecret)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	switch action {
+	case "test-connect":
+		if _, err := cli.TestCredentials(ctx); err != nil {
+			writeTestJSON(false, "", err.Error())
+			return
+		}
+		writeTestJSON(true, "凭证校验通过，成功连接腾讯 QQ 开放平台网关（不消耗推送额度）！", "")
+
+	case "test-notify":
+		admins := botcore.ParseAdminIDs(cfg.AdminOpenID)
+		if len(admins) == 0 {
+			writeTestJSON(false, "", "请先填写管理员 OpenID（或在 QQ 私聊机器人发送 /myid / /bind 获取）")
+			return
+		}
+		adapter := handler.NewQQAdapter(cli)
+		payload := botcore.NotifyPayload{
+			Title:   "NCMM 测试通知",
+			Content: "这是一条来自 NCMM 插件配置页的 QQ 单项测试推送消息。收到此消息说明通知链路工作完全正常！",
+			Level:   "success",
+			Time:    time.Now().Format("2006-01-02 15:04:05"),
+		}
+		var errs []string
+		for _, id := range admins {
+			if err := adapter.SendNotify(ctx, id, payload); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", id, err))
+			}
+		}
+		if len(errs) > 0 {
+			writeTestJSON(false, "", strings.Join(errs, "; "))
+			return
+		}
+		writeTestJSON(true, fmt.Sprintf("测试消息已成功发送至 QQ 私聊（共 %d 位管理员）！", len(admins)), "")
+	}
+}
+
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
@@ -189,6 +275,11 @@ func main() {
 	exeDir, _ := os.Executable()
 	baseDir := filepath.Dir(exeDir)
 	cfgPath := filepath.Join(baseDir, "config.yaml")
+
+	if len(args) > 0 && (args[0] == "test-connect" || args[0] == "test-notify") {
+		runOneShotTest(args[0], cfgPath)
+		return
+	}
 
 	logPath := filepath.Join(baseDir, "qqbot.log")
 	rotator, err := botcore.NewRotatingFileWriter(logPath, 5*1024*1024, 1)

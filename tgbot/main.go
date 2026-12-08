@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/crossgg/ncmm-bot/tgbot/bot"
 	"github.com/crossgg/ncmm-bot/tgbot/handler"
 	"github.com/crossgg/ncmm-bot/tgbot/server"
+	"gopkg.in/yaml.v3"
 )
 
 type App struct {
@@ -166,6 +170,9 @@ func (a *App) Run(ctx context.Context) error {
 
 	cfg := a.cm.Get()
 	if cfg.BotToken != "" {
+		if len(botcore.ParseAdminIDs(cfg.AdminChatID)) == 0 {
+			log.Printf("[TGBot] ⚠️ 尚未配置管理员 Chat ID，当前将静默忽略所有对话消息；请在 ncmm web 插件中心填写你的纯数字 Chat ID")
+		}
 		log.Println("[TGBot] 启动 Telegram 机器人长轮询监听...")
 		a.poller.Start(ctx)
 	} else {
@@ -178,6 +185,102 @@ func (a *App) Stop() {
 	a.poller.Stop()
 }
 
+func readStdinDraftConfig(cfgPath string) Config {
+	var cfg Config
+	if data, err := os.ReadFile(cfgPath); err == nil {
+		_ = yaml.Unmarshal(data, &cfg)
+	}
+	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
+		if raw, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10)); err == nil {
+			raw = bytes.TrimSpace(raw)
+			if len(raw) > 0 && string(raw) != "{}" {
+				var draft Config
+				if json.Unmarshal(raw, &draft) == nil {
+					var present map[string]json.RawMessage
+					_ = json.Unmarshal(raw, &present)
+					if _, ok := present["bot_token"]; ok {
+						cfg.BotToken = draft.BotToken
+					}
+					if _, ok := present["admin_chat_id"]; ok {
+						cfg.AdminChatID = draft.AdminChatID
+					}
+					if _, ok := present["proxy"]; ok {
+						cfg.Proxy = draft.Proxy
+					}
+					if _, ok := present["api_host"]; ok {
+						cfg.APIHost = draft.APIHost
+					}
+				}
+			}
+		}
+	}
+	return cfg
+}
+
+func writeTestJSON(success bool, msg, errStr string) {
+	out := map[string]any{"success": success}
+	if msg != "" {
+		out["message"] = msg
+	}
+	if errStr != "" {
+		out["error"] = errStr
+	}
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+}
+
+func runOneShotTest(action, cfgPath string) {
+	cfg := readStdinDraftConfig(cfgPath)
+	cli := bot.NewClient(cfg.BotToken, cfg.APIHost, cfg.Proxy)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	switch action {
+	case "test-connect":
+		me, err := cli.GetMe(ctx)
+		if err != nil {
+			writeTestJSON(false, "", bot.FormatFriendlyError(err))
+			return
+		}
+		extra := ""
+		if strings.TrimSpace(cfg.Proxy) != "" {
+			extra = "（已通过代理连通）"
+		}
+		writeTestJSON(true, fmt.Sprintf("连接成功！机器人: @%s (%s)%s", me.Username, me.FirstName, extra), "")
+
+	case "test-notify":
+		admins := botcore.ParseAdminIDs(cfg.AdminChatID)
+		if len(admins) == 0 {
+			writeTestJSON(false, "", "请先填写管理员纯数字 Chat ID（可通过 @userinfobot 获取，不要填 @用户名）")
+			return
+		}
+		for _, id := range admins {
+			if strings.HasPrefix(id, "@") {
+				writeTestJSON(false, "", fmt.Sprintf("Chat ID 格式错误 (%s)：请填写纯数字 ID（如 5123456789），不能填 @用户名", id))
+				return
+			}
+		}
+		adapter := handler.NewTGAdapter(cli)
+		payload := botcore.NotifyPayload{
+			Title:   "NCMM 测试通知",
+			Content: "这是一条来自 NCMM 插件配置页的 Telegram 单项测试消息。收到此消息说明 Bot Token、代理与 Chat ID 链路完全正常！",
+			Level:   "success",
+			Time:    time.Now().Format("2006-01-02 15:04:05"),
+		}
+		var errs []string
+		for _, id := range admins {
+			if err := adapter.SendNotify(ctx, id, payload); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %s", id, bot.FormatFriendlyError(err)))
+			}
+		}
+		if len(errs) > 0 {
+			writeTestJSON(false, "", strings.Join(errs, "; "))
+			return
+		}
+		writeTestJSON(true, fmt.Sprintf("测试消息已成功发送至 Telegram（共 %d 位管理员）！", len(admins)), "")
+	}
+}
+
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
@@ -188,6 +291,11 @@ func main() {
 	exeDir, _ := os.Executable()
 	baseDir := filepath.Dir(exeDir)
 	cfgPath := filepath.Join(baseDir, "config.yaml")
+
+	if len(args) > 0 && (args[0] == "test-connect" || args[0] == "test-notify") {
+		runOneShotTest(args[0], cfgPath)
+		return
+	}
 
 	logPath := filepath.Join(baseDir, "tgbot.log")
 	rotator, err := botcore.NewRotatingFileWriter(logPath, 5*1024*1024, 1)

@@ -271,8 +271,8 @@ const htmlTemplate = `<!DOCTYPE html>
           </div>
         </div>
         <div class="form-group">
-          <label>管理员 Open ID</label>
-          <input type="text" id="admin_open_id" placeholder="飞书私聊发送 /myid 获取或 /bind 绑定，支持逗号分隔多位管理员">
+          <label>管理员 / 推送接收 ID（可选）</label>
+          <input type="text" id="admin_open_id" placeholder="留空可直接私聊并自动记住；也可手动填 Open ID (ou_xxx) 或对话 ID (oc_xxx)，支持逗号分隔">
         </div>
         <div class="grid-3">
           <div class="form-group">

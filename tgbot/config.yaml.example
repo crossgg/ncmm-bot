@@ -7,7 +7,7 @@ auto_notify: true
 # Telegram @BotFather 申请的 Bot Token
 bot_token: ""
 
-# 管理员 Chat ID（私聊机器人发送 /myid 获取或发 /bind 绑定；支持英文逗号分隔多位管理员）
+# 管理员纯数字 Chat ID（必填，可通过 @userinfobot 获取；支持英文逗号分隔多位管理员；未填写时不响应任何对话）
 admin_chat_id: ""
 
 # 可选代理地址（支持 http:// / https:// / socks5://，如 http://127.0.0.1:7890）

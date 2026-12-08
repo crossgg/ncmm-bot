@@ -13,7 +13,7 @@ app_id: ""
 # 飞书开放平台自建应用的 App Secret
 app_secret: ""
 
-# 管理员 Open ID（私聊机器人发送 /myid 获取或发 /bind 绑定；支持英文逗号分隔多位管理员）
+# 管理员 / 推送接收 ID（可选：留空可直接私聊对话并在首次私聊自动记住 Open ID；也可手动填 ou_xxx 或 oc_xxx，支持逗号分隔）
 admin_open_id: ""
 
 # 后台任务执行超时时间（分钟，默认 60）

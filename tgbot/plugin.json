@@ -23,10 +23,10 @@
     },
     {
       "name": "admin_chat_id",
-      "label": "管理员 Chat ID",
+      "label": "管理员 Chat ID（必填）",
       "type": "string",
       "default": "",
-      "description": "私聊机器人发送 /myid 获取，或直接发 /bind 绑定；支持英文逗号分隔多位管理员"
+      "description": "填写你的 Telegram 纯数字 Chat ID（可通过 @userinfobot 获取，支持英文逗号分隔多位管理员）；未填写时机器人不会响应任何对话，非管理员消息也会静默忽略"
     },
     {
       "name": "proxy",

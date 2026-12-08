@@ -63,6 +63,14 @@ func NewTGAdapter(client *bot.Client) *TGAdapter {
 func (a *TGAdapter) PlatformName() string      { return "Telegram" }
 func (a *TGAdapter) IDLabel() string           { return "Chat ID" }
 func (a *TGAdapter) EmphasizeFileUpload() bool { return false }
+func (a *TGAdapter) AuthPolicy() botcore.AuthPolicy {
+	return botcore.AuthPolicy{
+		AllowUnboundChat:         false,
+		AutoBindOnFirstMessage:   false,
+		AllowBindCommand:         false,
+		SilentIgnoreUnauthorized: true,
+	}
+}
 
 func (a *TGAdapter) SendMessage(ctx context.Context, targetID, text string, opts botcore.ReplyOptions) error {
 	markup := buildInlineKeyboard(opts)

@@ -1,6 +1,7 @@
 package botcore
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -164,5 +165,98 @@ bark:
 	}
 	if !strings.Contains(out, "# 用户自定义通知") {
 		t.Fatalf("comment lost:\n%s", out)
+	}
+}
+
+type mockTestAdapter struct {
+	name    string
+	idLabel string
+	policy  AuthPolicy
+	replies []string
+}
+
+func (m *mockTestAdapter) PlatformName() string      { return m.name }
+func (m *mockTestAdapter) IDLabel() string           { return m.idLabel }
+func (m *mockTestAdapter) EmphasizeFileUpload() bool { return false }
+func (m *mockTestAdapter) AuthPolicy() AuthPolicy    { return m.policy }
+func (m *mockTestAdapter) SendMessage(ctx context.Context, targetID, text string, opts ReplyOptions) error {
+	m.replies = append(m.replies, targetID+":"+text)
+	return nil
+}
+func (m *mockTestAdapter) SendQRCode(ctx context.Context, targetID string, qr QRCodePrompt, replyToID string) error {
+	return nil
+}
+func (m *mockTestAdapter) SendNotify(ctx context.Context, targetID string, payload NotifyPayload) error {
+	return nil
+}
+
+type mockTestStore struct {
+	adminIDs string
+}
+
+func (s *mockTestStore) GetHostConfig() HostConfig { return HostConfig{AdminIDs: s.adminIDs} }
+func (s *mockTestStore) SaveAdminIDs(ids string) error {
+	s.adminIDs = ids
+	return nil
+}
+
+func TestAuthPoliciesAcrossPlatforms(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Telegram TG-B: 未填管理员完全不对话，禁用 /bind，陌生人静默忽略
+	tgAdapter := &mockTestAdapter{
+		name: "Telegram", idLabel: "Chat ID",
+		policy: AuthPolicy{AllowUnboundChat: false, AutoBindOnFirstMessage: false, AllowBindCommand: false, SilentIgnoreUnauthorized: true},
+	}
+	tgStore := &mockTestStore{}
+	tgHandler := NewHandler(tgAdapter, tgStore)
+
+	for _, cmd := range []string{"/start", "/help", "/myid", "/bind"} {
+		tgHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "123456", Text: cmd, ChatType: "private"})
+	}
+	if len(tgAdapter.replies) != 0 {
+		t.Fatalf("TG-B unbound must stay completely silent, got replies: %v", tgAdapter.replies)
+	}
+	if tgStore.adminIDs != "" {
+		t.Fatalf("TG-B must not allow /bind, got adminIDs=%q", tgStore.adminIDs)
+	}
+
+	// 填好管理员后：陌生人静默，管理员可正常对话，/bind 不生效
+	tgStore.adminIDs = "5123456"
+	tgHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "999999", Text: "/start", ChatType: "private"})
+	if len(tgAdapter.replies) != 0 {
+		t.Fatalf("TG-B stranger must be silently ignored, got: %v", tgAdapter.replies)
+	}
+	tgHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "5123456", Text: "/start", ChatType: "private"})
+	if len(tgAdapter.replies) != 1 || !strings.Contains(tgAdapter.replies[0], "功能菜单") {
+		t.Fatalf("TG-B admin /start failed: %v", tgAdapter.replies)
+	}
+	tgAdapter.replies = nil
+	tgHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "5123456", Text: "/bind", ChatType: "private"})
+	if len(tgAdapter.replies) != 1 || !strings.Contains(tgAdapter.replies[0], "未识别的指令") {
+		t.Fatalf("TG-B /bind should be disabled, got: %v", tgAdapter.replies)
+	}
+
+	// 2. Feishu 飞书-A: 未填 ID 可开箱直接对话，首次自动记住推送目标，且兼容 oc_ 对话 ID 鉴权
+	fsAdapter := &mockTestAdapter{
+		name: "飞书", idLabel: "Open ID",
+		policy: AuthPolicy{AllowUnboundChat: true, AutoBindOnFirstMessage: true, AllowBindCommand: false, SilentIgnoreUnauthorized: false},
+	}
+	fsStore := &mockTestStore{}
+	fsHandler := NewHandler(fsAdapter, fsStore)
+	fsHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "ou_user1", ChatID: "oc_chat1", Text: "/help", ChatType: "p2p"})
+	if fsStore.adminIDs != "ou_user1" {
+		t.Fatalf("Feishu-A expected auto-bound ou_user1, got %q", fsStore.adminIDs)
+	}
+	if len(fsAdapter.replies) < 2 || !strings.Contains(fsAdapter.replies[len(fsAdapter.replies)-1], "功能菜单") {
+		t.Fatalf("Feishu-A expected auto-bound notice + help menu, got: %v", fsAdapter.replies)
+	}
+
+	// 飞书手动填 oc_ 对话 ID 时同样鉴权通过
+	fsAdapter.replies = nil
+	fsStore.adminIDs = "oc_chat1"
+	fsHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "ou_other", ChatID: "oc_chat1", Text: "/help", ChatType: "p2p"})
+	if len(fsAdapter.replies) != 1 || !strings.Contains(fsAdapter.replies[0], "功能菜单") {
+		t.Fatalf("Feishu-A chat_id (oc_) auth failed: %v", fsAdapter.replies)
 	}
 }

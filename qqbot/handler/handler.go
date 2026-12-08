@@ -61,6 +61,14 @@ func NewQQAdapter(client *bot.Client) *QQAdapter {
 func (a *QQAdapter) PlatformName() string      { return "QQ" }
 func (a *QQAdapter) IDLabel() string           { return "OpenID" }
 func (a *QQAdapter) EmphasizeFileUpload() bool { return true }
+func (a *QQAdapter) AuthPolicy() botcore.AuthPolicy {
+	return botcore.AuthPolicy{
+		AllowUnboundChat:         false,
+		AutoBindOnFirstMessage:   false,
+		AllowBindCommand:         true,
+		SilentIgnoreUnauthorized: false,
+	}
+}
 
 func (a *QQAdapter) SendMessage(ctx context.Context, targetID, text string, opts botcore.ReplyOptions) error {
 	resp, err := a.client.SendC2CMessage(ctx, targetID, text, opts.ReplyToID)

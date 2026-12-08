@@ -138,14 +138,52 @@ func (h *Handler) HandleMessage(ctx context.Context, msg *IncomingMessage) {
 	cfg := h.store.GetHostConfig()
 	adminIDs := ParseAdminIDs(cfg.AdminIDs)
 	idLabel := h.adapter.IDLabel()
+	policy := h.adapter.AuthPolicy()
+	chatID := strings.TrimSpace(msg.ChatID)
+	isAuthorized := IsAdmin(cfg.AdminIDs, senderID) || (chatID != "" && IsAdmin(cfg.AdminIDs, chatID))
+	lower := strings.ToLower(content)
+
+	// 0. 严格静默模式（如 Telegram TG-B）：未配置管理员时完全拒绝对话，不回复任何消息
+	if len(adminIDs) == 0 && !policy.AllowUnboundChat && policy.SilentIgnoreUnauthorized {
+		log.Printf("[%s-Handler] 未配置管理员 %s，已静默忽略来自 %s 的消息", h.adapter.PlatformName(), idLabel, senderID)
+		return
+	}
+	if len(adminIDs) > 0 && !isAuthorized && policy.SilentIgnoreUnauthorized {
+		log.Printf("[%s-Handler] 收到非管理员 %s 的消息，已静默忽略", h.adapter.PlatformName(), senderID)
+		return
+	}
+
+	// 0.5 私有租户开箱模式（如飞书 飞书-A）：未配置管理员 ID 时直接允许私聊对话，并自动记住默认通知接收人
+	autoBoundNotice := false
+	if len(adminIDs) == 0 && policy.AllowUnboundChat {
+		if policy.AutoBindOnFirstMessage {
+			if err := h.store.SaveAdminIDs(senderID); err != nil {
+				log.Printf("[%s-Handler] 自动记住默认管理员/推送目标 %s 失败: %v", h.adapter.PlatformName(), senderID, err)
+			} else {
+				adminIDs = []string{senderID}
+				isAuthorized = true
+				autoBoundNotice = true
+				log.Printf("[%s-Handler] 首次私聊已自动记住 %s (%s) 作为默认管理员与通知接收人", h.adapter.PlatformName(), idLabel, senderID)
+			}
+		} else {
+			isAuthorized = true
+		}
+	}
 
 	// 1. 查询当前用户 ID
-	lower := strings.ToLower(content)
 	if lower == "/myid" || lower == "id" || lower == "/id" || lower == "whoami" {
-		resp := fmt.Sprintf("你的 %s：\n%s\n\n", idLabel, senderID)
+		resp := fmt.Sprintf("你的 %s：\n%s", idLabel, senderID)
+		if chatID != "" && chatID != senderID {
+			resp += fmt.Sprintf("\n当前对话 ID：\n%s", chatID)
+		}
+		resp += "\n\n"
 		if len(adminIDs) == 0 {
-			resp += "⚠️ 当前系统尚未绑定管理员。\n发送 /bind 可将此账号设为管理员，或在 NCMM Web 插件面板中填入该标识。"
-		} else if IsAdmin(cfg.AdminIDs, senderID) {
+			if policy.AllowBindCommand {
+				resp += "⚠️ 当前系统尚未绑定管理员。\n发送 /bind 可将此账号设为管理员，或在 NCMM Web 插件面板中填入该标识。"
+			} else {
+				resp += "⚠️ 当前系统尚未配置管理员，请在 NCMM Web 插件面板中填入该标识。"
+			}
+		} else if isAuthorized {
 			resp += "✅ 您是当前系统的认证管理员。\n发送 /help 查看所有可用功能指令。"
 		} else {
 			resp += "🔒 您不是当前系统的管理员。"
@@ -154,9 +192,9 @@ func (h *Handler) HandleMessage(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	// 2. 绑定首个管理员
-	if lower == "/bind" {
-		if len(adminIDs) > 0 && !IsAdmin(cfg.AdminIDs, senderID) {
+	// 2. 绑定首个管理员（仅在平台启用 AllowBindCommand 时可用，如 QQ；Telegram 已禁用）
+	if lower == "/bind" && policy.AllowBindCommand {
+		if len(adminIDs) > 0 && !isAuthorized {
 			h.replyText(ctx, senderID, fmt.Sprintf("❌ 系统已绑定其他管理员，如需添加多位管理员请在 NCMM Web 插件面板中用逗号追加 %s。", idLabel), msgID)
 			return
 		}
@@ -171,8 +209,8 @@ func (h *Handler) HandleMessage(ctx context.Context, msg *IncomingMessage) {
 		return
 	}
 
-	// 3. 尚未绑定任何管理员时给出引导
-	if len(adminIDs) == 0 {
+	// 3. 尚未绑定任何管理员且平台不允许无绑定对话时给出引导（如 QQ）
+	if len(adminIDs) == 0 && !policy.AllowUnboundChat {
 		welcome := fmt.Sprintf("👋 收到您的消息！\n你的 %s：\n%s\n\n⚠️ 当前系统尚未绑定管理员：\n• 发送 /bind 立即绑定当前账号为管理员\n• 或在 NCMM Web 插件面板中直接填入管理员 %s（支持逗号分隔多位管理员）",
 			idLabel, senderID, idLabel)
 		h.replyText(ctx, senderID, welcome, msgID)
@@ -180,9 +218,18 @@ func (h *Handler) HandleMessage(ctx context.Context, msg *IncomingMessage) {
 	}
 
 	// 4. 管理员鉴权
-	if !IsAdmin(cfg.AdminIDs, senderID) {
+	if !isAuthorized {
 		h.replyText(ctx, senderID, fmt.Sprintf("你的 %s：\n%s\n\n🔒 权限不足：当前系统已绑定其他管理员，您无法使用控制功能。\n如需授权此账号，请在 NCMM Web 插件面板的管理员配置中用逗号追加该 %s。", idLabel, senderID, idLabel), msgID)
 		return
+	}
+
+	if autoBoundNotice {
+		notice := fmt.Sprintf("👋 已自动记住当前账号作为默认管理员与定时通知接收人：\n• %s: %s", idLabel, senderID)
+		if chatID != "" && chatID != senderID {
+			notice += fmt.Sprintf("\n• 对话 ID: %s", chatID)
+		}
+		notice += "\n后续打卡通知会自动推送到这里；如在多人企业团队使用或需更换/追加多位管理员，可在 NCMM Web 插件配置页修改。"
+		h.reply(ctx, senderID, notice, ReplyOptions{ReplyToID: msgID, Kind: "text", Level: "success", Title: "已自动关联通知账号"})
 	}
 
 	// 5. 优先处理正在进行的手机验证码登录多轮交互

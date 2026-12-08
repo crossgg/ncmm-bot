@@ -117,17 +117,31 @@ func (c *Client) TestCredentials(ctx context.Context) error {
 	return nil
 }
 
-// SendText 向指定 open_id 发送纯文本单聊消息。
-func (c *Client) SendText(ctx context.Context, openID, text string) error {
+// ResolveReceiveIDType 根据飞书 ID 前缀自动判断 receive_id_type，兼容 open_id (ou_)、chat_id (oc_)、union_id (on_)。
+func ResolveReceiveIDType(targetID string) string {
+	s := strings.ToLower(strings.TrimSpace(targetID))
+	switch {
+	case strings.HasPrefix(s, "oc_"):
+		return "chat_id"
+	case strings.HasPrefix(s, "on_"):
+		return "union_id"
+	default:
+		return "open_id"
+	}
+}
+
+// SendText 向指定 open_id / chat_id 发送纯文本消息。
+func (c *Client) SendText(ctx context.Context, targetID, text string) error {
 	cli, err := c.sdkClient()
 	if err != nil {
 		return err
 	}
+	targetID = strings.TrimSpace(targetID)
 	contentBytes, _ := json.Marshal(map[string]string{"text": text})
 	req := larkim.NewCreateMessageReqBuilder().
-		ReceiveIdType("open_id").
+		ReceiveIdType(ResolveReceiveIDType(targetID)).
 		Body(larkim.NewCreateMessageReqBodyBuilder().
-			ReceiveId(openID).
+			ReceiveId(targetID).
 			MsgType("text").
 			Content(string(contentBytes)).
 			Build()).
@@ -143,16 +157,17 @@ func (c *Client) SendText(ctx context.Context, openID, text string) error {
 	return nil
 }
 
-// SendCard 向指定 open_id 发送飞书交互卡片（Interactive Card）。
-func (c *Client) SendCard(ctx context.Context, openID, cardJSON string) error {
+// SendCard 向指定 open_id / chat_id 发送飞书交互卡片（Interactive Card）。
+func (c *Client) SendCard(ctx context.Context, targetID, cardJSON string) error {
 	cli, err := c.sdkClient()
 	if err != nil {
 		return err
 	}
+	targetID = strings.TrimSpace(targetID)
 	req := larkim.NewCreateMessageReqBuilder().
-		ReceiveIdType("open_id").
+		ReceiveIdType(ResolveReceiveIDType(targetID)).
 		Body(larkim.NewCreateMessageReqBodyBuilder().
-			ReceiveId(openID).
+			ReceiveId(targetID).
 			MsgType("interactive").
 			Content(cardJSON).
 			Build()).

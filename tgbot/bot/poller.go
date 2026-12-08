@@ -122,6 +122,13 @@ func (p *Poller) loop(ctx context.Context) {
 		backoff = 2 * time.Second
 		log.Printf("[TGBot-Poller] Telegram 机器人已就绪: %s (id=%d)", display, me.ID)
 
+		// 清除可能残留的旧 Webhook，避免 getUpdates 报 409 Conflict
+		delCtx, delCancel := context.WithTimeout(ctx, 10*time.Second)
+		if err := p.client.DeleteWebhook(delCtx, false); err != nil {
+			log.Printf("[TGBot-Poller] 清理旧 Webhook 提示: %v", err)
+		}
+		delCancel()
+
 		go func() {
 			cmdCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()

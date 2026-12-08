@@ -36,3 +36,15 @@ func TestBuildCardsValidJSON(t *testing.T) {
 		t.Fatalf("expected image key and full url in QR card: %s", card2)
 	}
 }
+
+func TestResolveReceiveIDType(t *testing.T) {
+	if got := ResolveReceiveIDType("ou_12345"); got != "open_id" {
+		t.Fatalf("got %q, want open_id", got)
+	}
+	if got := ResolveReceiveIDType("oc_98765"); got != "chat_id" {
+		t.Fatalf("got %q, want chat_id", got)
+	}
+	if got := ResolveReceiveIDType("on_abcde"); got != "union_id" {
+		t.Fatalf("got %q, want union_id", got)
+	}
+}

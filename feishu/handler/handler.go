@@ -62,6 +62,14 @@ func NewFeishuAdapter(client *bot.Client) *FeishuAdapter {
 func (a *FeishuAdapter) PlatformName() string      { return "飞书" }
 func (a *FeishuAdapter) IDLabel() string           { return "Open ID" }
 func (a *FeishuAdapter) EmphasizeFileUpload() bool { return false }
+func (a *FeishuAdapter) AuthPolicy() botcore.AuthPolicy {
+	return botcore.AuthPolicy{
+		AllowUnboundChat:         true,
+		AutoBindOnFirstMessage:   true,
+		AllowBindCommand:         false,
+		SilentIgnoreUnauthorized: false,
+	}
+}
 
 func (a *FeishuAdapter) SendMessage(ctx context.Context, targetID, text string, opts botcore.ReplyOptions) error {
 	// /log 日志与普通短提示走纯文本（方便手机/电脑直接长按复制）
@@ -153,6 +161,7 @@ func (h *Handler) HandleEvent(ctx context.Context, ev *bot.IncomingEvent) {
 	h.core.HandleMessage(ctx, &botcore.IncomingMessage{
 		MessageID:   ev.MessageID,
 		SenderID:    ev.SenderID,
+		ChatID:      ev.ChatID,
 		ChatType:    ev.ChatType,
 		Text:        ev.Text,
 		Attachments: atts,

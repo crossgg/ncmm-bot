@@ -22,6 +22,7 @@ type Client struct {
 	token    string
 	apiHost  string
 	proxyURL string
+	proxyErr error
 	httpCli  *http.Client
 	pollCli  *http.Client
 }
@@ -35,11 +36,22 @@ func NewClient(token, apiHost, proxyURL string) *Client {
 func (c *Client) UpdateConfig(token, apiHost, proxyURL string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.token = strings.TrimSpace(token)
+	c.token = normalizeBotToken(token)
 	c.apiHost = normalizeAPIHost(apiHost)
-	c.proxyURL = strings.TrimSpace(proxyURL)
-	c.httpCli = buildHTTPClient(c.proxyURL, 25*time.Second)
-	c.pollCli = buildHTTPClient(c.proxyURL, 45*time.Second)
+	normProxy, parsedProxy, err := normalizeProxyURL(proxyURL)
+	c.proxyURL = normProxy
+	c.proxyErr = err
+	c.httpCli = buildHTTPClient(parsedProxy, 25*time.Second)
+	c.pollCli = buildHTTPClient(parsedProxy, 45*time.Second)
+}
+
+func normalizeBotToken(raw string) string {
+	s := strings.TrimSpace(raw)
+	// 兼容误复制的 "bot123456:ABC..." 前缀
+	if len(s) > 4 && strings.EqualFold(s[:3], "bot") && s[3] >= '0' && s[3] <= '9' && strings.Contains(s, ":") {
+		s = s[3:]
+	}
+	return s
 }
 
 func normalizeAPIHost(raw string) string {
@@ -53,12 +65,30 @@ func normalizeAPIHost(raw string) string {
 	return strings.TrimRight(raw, "/")
 }
 
-func buildHTTPClient(proxyURL string, timeout time.Duration) *http.Client {
+func normalizeProxyURL(raw string) (string, *neturl.URL, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", nil, nil
+	}
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	u, err := neturl.Parse(s)
+	if err != nil || u.Host == "" {
+		return s, nil, fmt.Errorf("代理地址格式无效 (%q)，请填写如 socks5://127.0.0.1:7891 或 http://127.0.0.1:7890", raw)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+		return u.String(), u, nil
+	default:
+		return s, nil, fmt.Errorf("不支持的代理协议 %q，仅支持 socks5://、http://、https://", u.Scheme)
+	}
+}
+
+func buildHTTPClient(parsedProxy *neturl.URL, timeout time.Duration) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	if proxyURL != "" {
-		if u, err := neturl.Parse(proxyURL); err == nil {
-			tr.Proxy = http.ProxyURL(u)
-		}
+	if parsedProxy != nil {
+		tr.Proxy = http.ProxyURL(parsedProxy)
 	}
 	return &http.Client{
 		Transport: tr,
@@ -69,6 +99,9 @@ func buildHTTPClient(proxyURL string, timeout time.Duration) *http.Client {
 func (c *Client) endpoint(method string) (string, *http.Client, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.proxyErr != nil {
+		return "", nil, c.proxyErr
+	}
 	if c.token == "" {
 		return "", nil, fmt.Errorf("Telegram Bot Token 未配置")
 	}
@@ -78,10 +111,34 @@ func (c *Client) endpoint(method string) (string, *http.Client, error) {
 func (c *Client) pollEndpoint(method string) (string, *http.Client, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.proxyErr != nil {
+		return "", nil, c.proxyErr
+	}
 	if c.token == "" {
 		return "", nil, fmt.Errorf("Telegram Bot Token 未配置")
 	}
 	return fmt.Sprintf("%s/bot%s/%s", c.apiHost, c.token, method), c.pollCli, nil
+}
+
+// FormatFriendlyError 将常见 Telegram API / 网络错误补充为易于排查的中文提示。
+func FormatFriendlyError(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	lower := strings.ToLower(msg)
+	switch {
+	case strings.Contains(lower, "bot can't initiate conversation"):
+		return msg + "（提示：Telegram 规定用户必须先在客户端打开该机器人点一次 Start，机器人才能主动发送消息）"
+	case strings.Contains(lower, "chat not found"):
+		return msg + "（提示：请确认填写的是纯数字 Chat ID 而非 @用户名，且已先在 Telegram 中对该机器人点过 Start）"
+	case strings.Contains(lower, "unauthorized") || strings.Contains(lower, "(401)"):
+		return msg + "（提示：Bot Token 无效，请核对 @BotFather 给出的完整 Token）"
+	case strings.Contains(lower, "conflict") || strings.Contains(lower, "(409)"):
+		return msg + "（提示：存在其他实例正在拉取同一 Bot 消息或旧 Webhook 冲突）"
+	default:
+		return msg
+	}
 }
 
 type apiResponse struct {
@@ -209,6 +266,12 @@ func (c *Client) GetMe(ctx context.Context) (*User, error) {
 	return &u, nil
 }
 
+func (c *Client) DeleteWebhook(ctx context.Context, dropPending bool) error {
+	return c.doJSON(ctx, false, "deleteWebhook", map[string]any{
+		"drop_pending_updates": dropPending,
+	}, nil)
+}
+
 func (c *Client) SetMyCommands(ctx context.Context) error {
 	cmds := []BotCommand{
 		{Command: "help", Description: "查看功能菜单与快捷按钮"},
@@ -225,7 +288,6 @@ func (c *Client) SetMyCommands(ctx context.Context) error {
 		{Command: "update", Description: "检查或应用 ncmm 宿主更新"},
 		{Command: "cancel", Description: "取消进行中的登录会话"},
 		{Command: "myid", Description: "查看当前 Chat ID"},
-		{Command: "bind", Description: "一键绑定当前账号为管理员"},
 	}
 	return c.doJSON(ctx, false, "setMyCommands", map[string]any{"commands": cmds}, nil)
 }

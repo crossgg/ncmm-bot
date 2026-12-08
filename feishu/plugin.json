@@ -41,10 +41,10 @@
     },
     {
       "name": "admin_open_id",
-      "label": "管理员 Open ID",
+      "label": "管理员 / 推送接收 ID（可选）",
       "type": "string",
       "default": "",
-      "description": "飞书私聊机器人发送 /myid 获取或发 /bind 绑定；支持英文逗号分隔多位管理员"
+      "description": "留空即可直接私聊机器人对话，首次私聊会自动记住你的 Open ID 用于接收定时通知；也可手动填写 Open ID (ou_xxx) 或对话 ID (oc_xxx)，支持英文逗号分隔多个"
     },
     {
       "name": "exec_timeout_minutes",

@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/crossgg/ncmm-bot/feishu/bot"
 	"github.com/crossgg/ncmm-bot/feishu/handler"
 	"github.com/crossgg/ncmm-bot/feishu/server"
+	"gopkg.in/yaml.v3"
 )
 
 type App struct {
@@ -178,6 +182,96 @@ func (a *App) Stop() {
 	a.gw.Stop()
 }
 
+func readStdinDraftConfig(cfgPath string) Config {
+	cfg := Config{Domain: bot.DomainFeishu}
+	if data, err := os.ReadFile(cfgPath); err == nil {
+		_ = yaml.Unmarshal(data, &cfg)
+	}
+	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
+		if raw, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10)); err == nil {
+			raw = bytes.TrimSpace(raw)
+			if len(raw) > 0 && string(raw) != "{}" {
+				var draft Config
+				if json.Unmarshal(raw, &draft) == nil {
+					var present map[string]json.RawMessage
+					_ = json.Unmarshal(raw, &present)
+					if _, ok := present["domain"]; ok {
+						cfg.Domain = draft.Domain
+					}
+					if _, ok := present["app_id"]; ok {
+						cfg.AppID = draft.AppID
+					}
+					if _, ok := present["app_secret"]; ok {
+						cfg.AppSecret = draft.AppSecret
+					}
+					if _, ok := present["admin_open_id"]; ok {
+						cfg.AdminOpenID = draft.AdminOpenID
+					}
+				}
+			}
+		}
+	}
+	return cfg
+}
+
+func writeTestJSON(success bool, msg, errStr string) {
+	out := map[string]any{"success": success}
+	if msg != "" {
+		out["message"] = msg
+	}
+	if errStr != "" {
+		out["error"] = errStr
+	}
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+}
+
+func runOneShotTest(action, cfgPath string) {
+	cfg := readStdinDraftConfig(cfgPath)
+	cli := bot.NewClient(cfg.AppID, cfg.AppSecret, cfg.Domain)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	switch action {
+	case "test-connect":
+		if err := cli.TestCredentials(ctx); err != nil {
+			writeTestJSON(false, "", err.Error())
+			return
+		}
+		_, _, dom, _ := cli.Credentials()
+		label := "飞书（国内版）"
+		if dom == bot.DomainLark {
+			label = "Lark（国际版）"
+		}
+		writeTestJSON(true, fmt.Sprintf("%s应用凭证校验通过，可以正常连接开放平台！", label), "")
+
+	case "test-notify":
+		targets := botcore.ParseAdminIDs(cfg.AdminOpenID)
+		if len(targets) == 0 {
+			writeTestJSON(false, "", "尚未填写接收 ID：飞书留空时可直接去飞书私聊机器人对话并在首次私聊自动记住你的 Open ID；若要现在测试主动推送，请先填写 Open ID (ou_xxx) 或对话 ID (oc_xxx)")
+			return
+		}
+		adapter := handler.NewFeishuAdapter(cli)
+		payload := botcore.NotifyPayload{
+			Title:   "NCMM 测试通知",
+			Content: "这是一条来自 NCMM 插件配置页的飞书单项测试卡片消息。收到此卡片说明凭证与推送链路完全正常！",
+			Level:   "success",
+			Time:    time.Now().Format("2006-01-02 15:04:05"),
+		}
+		var errs []string
+		for _, id := range targets {
+			if err := adapter.SendNotify(ctx, id, payload); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", id, err))
+			}
+		}
+		if len(errs) > 0 {
+			writeTestJSON(false, "", strings.Join(errs, "; "))
+			return
+		}
+		writeTestJSON(true, fmt.Sprintf("测试彩色卡片已成功发送至飞书（共 %d 个目标）！", len(targets)), "")
+	}
+}
+
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
@@ -188,6 +282,11 @@ func main() {
 	exeDir, _ := os.Executable()
 	baseDir := filepath.Dir(exeDir)
 	cfgPath := filepath.Join(baseDir, "config.yaml")
+
+	if len(args) > 0 && (args[0] == "test-connect" || args[0] == "test-notify") {
+		runOneShotTest(args[0], cfgPath)
+		return
+	}
 
 	logPath := filepath.Join(baseDir, "feishu.log")
 	rotator, err := botcore.NewRotatingFileWriter(logPath, 5*1024*1024, 1)

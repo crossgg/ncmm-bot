@@ -162,7 +162,7 @@ func (s *Server) handleAPITestToken(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": bot.FormatFriendlyError(err)})
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -180,7 +180,7 @@ func (s *Server) handleAPITestNotify(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": bot.FormatFriendlyError(err)})
 		return
 	}
 	s.relay.RecordHistory("NCMM 测试通知", "控制台测试推送", "success", "推送成功")
@@ -260,8 +260,8 @@ const htmlTemplate = `<!DOCTYPE html>
           <input type="password" id="bot_token" placeholder="找 @BotFather 申请，如 123456:ABC-DEF..." required>
         </div>
         <div class="form-group">
-          <label>管理员 Chat ID</label>
-          <input type="text" id="admin_chat_id" placeholder="私聊发送 /myid 获取或 /bind 绑定，支持逗号分隔多位管理员">
+          <label>管理员 Chat ID *</label>
+          <input type="text" id="admin_chat_id" placeholder="必填纯数字 Chat ID（可找 @userinfobot 获取），支持逗号分隔多位管理员；未填不响应对话">
         </div>
         <div class="grid-2">
           <div class="form-group">

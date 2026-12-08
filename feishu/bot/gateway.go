@@ -26,6 +26,7 @@ const (
 type IncomingEvent struct {
 	MessageID string
 	SenderID  string
+	ChatID    string
 	ChatType  string
 	MsgType   string
 	Text      string
@@ -196,6 +197,7 @@ func (g *Gateway) handleMessageEvent(ctx context.Context, event *larkim.P2Messag
 	if event.Event.Sender.SenderId != nil {
 		senderOpenID = deref(event.Event.Sender.SenderId.OpenId)
 	}
+	chatID := deref(msg.ChatId)
 	chatType := deref(msg.ChatType)
 	msgType := deref(msg.MessageType)
 	rawContent := deref(msg.Content)
@@ -203,6 +205,7 @@ func (g *Gateway) handleMessageEvent(ctx context.Context, event *larkim.P2Messag
 	ev := &IncomingEvent{
 		MessageID: msgID,
 		SenderID:  senderOpenID,
+		ChatID:    chatID,
 		ChatType:  chatType,
 		MsgType:   msgType,
 	}
