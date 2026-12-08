@@ -19,6 +19,8 @@ type Config struct {
 	AppSecret          string `yaml:"app_secret" json:"app_secret"`
 	AdminOpenID        string `yaml:"admin_open_id" json:"admin_open_id"`
 	ExecTimeoutMinutes int    `yaml:"exec_timeout_minutes" json:"exec_timeout_minutes"`
+	LogEnabled         *bool  `yaml:"log_enabled" json:"log_enabled"`
+	LogRetentionDays   int    `yaml:"log_retention_days" json:"log_retention_days"`
 	Port               int    `yaml:"port" json:"port"`
 	Host               string `yaml:"host" json:"host"`
 	NCMMHome           string `yaml:"ncmm_home" json:"ncmm_home"`
@@ -30,6 +32,13 @@ func (c *Config) IsAutoNotify() bool {
 		return true
 	}
 	return *c.AutoNotify
+}
+
+func (c *Config) IsLogEnabled() bool {
+	if c.LogEnabled == nil {
+		return false
+	}
+	return *c.LogEnabled
 }
 
 type ConfigManager struct {
@@ -56,10 +65,13 @@ func (cm *ConfigManager) Load() (*Config, error) {
 	defer cm.mu.Unlock()
 
 	defaultAutoNotify := true
+	defaultLogEnabled := false
 	cfg := &Config{
 		AutoNotify:         &defaultAutoNotify,
 		Domain:             bot.DomainFeishu,
 		ExecTimeoutMinutes: 60,
+		LogEnabled:         &defaultLogEnabled,
+		LogRetentionDays:   botcore.DefaultLogRetentionDays,
 		Port:               5608,
 		Host:               "127.0.0.1",
 	}
@@ -83,6 +95,12 @@ func (cm *ConfigManager) Load() (*Config, error) {
 
 	if cfg.AutoNotify == nil {
 		cfg.AutoNotify = &defaultAutoNotify
+	}
+	if cfg.LogEnabled == nil {
+		cfg.LogEnabled = &defaultLogEnabled
+	}
+	if cfg.LogRetentionDays <= 0 {
+		cfg.LogRetentionDays = botcore.DefaultLogRetentionDays
 	}
 	if !strings.EqualFold(strings.TrimSpace(cfg.Domain), bot.DomainLark) {
 		cfg.Domain = bot.DomainFeishu
@@ -118,6 +136,9 @@ func (cm *ConfigManager) Save(newCfg *Config) error {
 	if newCfg.ExecTimeoutMinutes <= 0 {
 		newCfg.ExecTimeoutMinutes = 60
 	}
+	if newCfg.LogRetentionDays <= 0 {
+		newCfg.LogRetentionDays = botcore.DefaultLogRetentionDays
+	}
 	if newCfg.Port <= 0 {
 		newCfg.Port = 5608
 	}
@@ -135,6 +156,13 @@ func (cm *ConfigManager) saveLocked(newCfg *Config) error {
 	if newCfg.AutoNotify == nil {
 		defaultAutoNotify := true
 		newCfg.AutoNotify = &defaultAutoNotify
+	}
+	if newCfg.LogEnabled == nil {
+		defaultLogEnabled := false
+		newCfg.LogEnabled = &defaultLogEnabled
+	}
+	if newCfg.LogRetentionDays <= 0 {
+		newCfg.LogRetentionDays = botcore.DefaultLogRetentionDays
 	}
 	if err := os.MkdirAll(filepath.Dir(cm.path), 0755); err != nil {
 		return fmt.Errorf("创建配置目录失败: %w", err)

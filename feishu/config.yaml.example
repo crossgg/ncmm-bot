@@ -19,6 +19,10 @@ admin_open_id: ""
 # 后台任务执行超时时间（分钟，默认 60）
 exec_timeout_minutes: 60
 
+# 是否将日志保存到本地文件（默认 false 仅在内存查看、零写盘；开启后按天保存并自动清理过期文件）
+log_enabled: false
+log_retention_days: 7
+
 # 本地服务端口（默认 5608，与 QQ 机器人 5606 / TG 机器人 5607 错开）
 port: 5608
 

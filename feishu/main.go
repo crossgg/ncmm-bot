@@ -29,22 +29,27 @@ type App struct {
 	handler *handler.Handler
 	relay   *botcore.NotifyRelay
 	srv     *server.Server
+	logger  *botcore.ManagedLogger
 	baseDir string
 	gwCtx   context.Context
 	mu      sync.Mutex
 }
 
-func NewApp(configPath, baseDir string) (*App, error) {
+func NewApp(configPath, baseDir string, managedLog *botcore.ManagedLogger) (*App, error) {
 	cm := NewConfigManager(configPath)
 	cfg, err := cm.Load()
 	if err != nil {
 		return nil, fmt.Errorf("加载配置失败: %w", err)
+	}
+	if managedLog != nil {
+		managedLog.Apply(cfg.IsLogEnabled(), cfg.LogRetentionDays)
 	}
 
 	botCli := bot.NewClient(cfg.AppID, cfg.AppSecret, cfg.Domain)
 	app := &App{
 		cm:      cm,
 		botCli:  botCli,
+		logger:  managedLog,
 		baseDir: baseDir,
 	}
 
@@ -85,6 +90,7 @@ func (ha *handlerAdapter) Get() handler.ConfigData {
 }
 
 func (ha *handlerAdapter) Save(d *handler.ConfigData) error {
+	oldCfg := ha.app.cm.Get()
 	newCfg := &Config{
 		AutoNotify:         d.AutoNotify,
 		Domain:             d.Domain,
@@ -92,12 +98,13 @@ func (ha *handlerAdapter) Save(d *handler.ConfigData) error {
 		AppSecret:          d.AppSecret,
 		AdminOpenID:        d.AdminOpenID,
 		ExecTimeoutMinutes: d.ExecTimeoutMinutes,
+		LogEnabled:         oldCfg.LogEnabled,
+		LogRetentionDays:   oldCfg.LogRetentionDays,
 		Port:               d.Port,
 		Host:               d.Host,
 		NCMMHome:           d.NCMMHome,
 		NCMMExe:            d.NCMMExe,
 	}
-	oldCfg := ha.app.cm.Get()
 	if err := ha.app.cm.Save(newCfg); err != nil {
 		return err
 	}
@@ -121,6 +128,8 @@ func (sa *serverAdapter) Get() server.ConfigDTO {
 		AppSecret:          c.AppSecret,
 		AdminOpenID:        c.AdminOpenID,
 		ExecTimeoutMinutes: c.ExecTimeoutMinutes,
+		LogEnabled:         c.LogEnabled,
+		LogRetentionDays:   c.LogRetentionDays,
 		Port:               c.Port,
 		Host:               c.Host,
 		NCMMHome:           c.NCMMHome,
@@ -129,6 +138,15 @@ func (sa *serverAdapter) Get() server.ConfigDTO {
 }
 
 func (sa *serverAdapter) Save(d *server.ConfigDTO) error {
+	oldCfg := sa.app.cm.Get()
+	logEnabled := d.LogEnabled
+	if logEnabled == nil {
+		logEnabled = oldCfg.LogEnabled
+	}
+	retentionDays := d.LogRetentionDays
+	if retentionDays <= 0 {
+		retentionDays = oldCfg.LogRetentionDays
+	}
 	newCfg := &Config{
 		AutoNotify:         d.AutoNotify,
 		Domain:             d.Domain,
@@ -136,6 +154,8 @@ func (sa *serverAdapter) Save(d *server.ConfigDTO) error {
 		AppSecret:          d.AppSecret,
 		AdminOpenID:        d.AdminOpenID,
 		ExecTimeoutMinutes: d.ExecTimeoutMinutes,
+		LogEnabled:         logEnabled,
+		LogRetentionDays:   retentionDays,
 		Port:               d.Port,
 		Host:               d.Host,
 		NCMMHome:           d.NCMMHome,
@@ -144,12 +164,22 @@ func (sa *serverAdapter) Save(d *server.ConfigDTO) error {
 	if err := sa.app.cm.Save(newCfg); err != nil {
 		return err
 	}
+	if sa.app.logger != nil {
+		sa.app.logger.Apply(newCfg.IsLogEnabled(), newCfg.LogRetentionDays)
+	}
 	sa.app.botCli.UpdateConfig(newCfg.AppID, newCfg.AppSecret, newCfg.Domain)
 	return nil
 }
 
 func (a *App) GetStatus() (bot.Status, string) {
 	return a.gw.GetStatus()
+}
+
+func (a *App) ClearLogs() error {
+	if a.logger == nil {
+		return nil
+	}
+	return a.logger.ClearFiles()
 }
 
 func (a *App) Restart(ctx context.Context) {
@@ -288,16 +318,13 @@ func main() {
 		return
 	}
 
-	logPath := filepath.Join(baseDir, "feishu.log")
-	rotator, err := botcore.NewRotatingFileWriter(logPath, 5*1024*1024, 1)
-	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stdout, rotator))
-		defer rotator.Close()
-	}
+	managedLog := botcore.NewManagedLogger(baseDir, "feishu", botcore.DefaultLogMaxSizeBytes)
+	log.SetOutput(managedLog)
+	defer managedLog.Close()
 
 	botcore.CleanExpiredTempDirs(filepath.Join(baseDir, "tmp"), 10*time.Minute)
 
-	app, err := NewApp(cfgPath, baseDir)
+	app, err := NewApp(cfgPath, baseDir, managedLog)
 	if err != nil {
 		log.Fatalf("初始化应用失败: %v", err)
 	}

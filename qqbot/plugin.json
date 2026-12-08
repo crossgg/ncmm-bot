@@ -43,6 +43,20 @@
       "description": "远程执行 /run、/yunbei、/exec 等后台任务的最大等待时长，默认 60 分钟"
     },
     {
+      "name": "log_enabled",
+      "label": "保存日志文件",
+      "type": "boolean",
+      "default": false,
+      "description": "默认关闭（不写硬盘文件，点卡片「日志」仍可实时查看内存日志）；排查历史问题时可按需开启"
+    },
+    {
+      "name": "log_retention_days",
+      "label": "日志保留天数",
+      "type": "number",
+      "default": 7,
+      "description": "开启「保存日志文件」后按天切分并自动清理超过该天数的旧日志（单文件内置 2MB 上限防刷屏）"
+    },
+    {
       "name": "port",
       "label": "本地中继端口",
       "type": "number",

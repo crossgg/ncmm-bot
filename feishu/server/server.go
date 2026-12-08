@@ -24,6 +24,8 @@ type ConfigDTO struct {
 	AppSecret          string `json:"app_secret"`
 	AdminOpenID        string `json:"admin_open_id"`
 	ExecTimeoutMinutes int    `json:"exec_timeout_minutes"`
+	LogEnabled         *bool  `json:"log_enabled,omitempty"`
+	LogRetentionDays   int    `json:"log_retention_days,omitempty"`
 	Port               int    `json:"port"`
 	Host               string `json:"host"`
 	NCMMHome           string `json:"ncmm_home"`
@@ -33,6 +35,7 @@ type ConfigDTO struct {
 type GatewayStatusGetter interface {
 	GetStatus() (bot.Status, string)
 	Restart(ctx context.Context)
+	ClearLogs() error
 }
 
 type Server struct {
@@ -63,6 +66,7 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/config", s.handleAPIConfig)
 	mux.HandleFunc("/api/test_token", s.handleAPITestToken)
 	mux.HandleFunc("/api/test_notify", s.handleAPITestNotify)
+	mux.HandleFunc("/api/clear_logs", s.handleAPIClearLogs)
 
 	s.srv = &http.Server{
 		Addr:    addr,
@@ -190,6 +194,19 @@ func (s *Server) handleAPITestNotify(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": "测试卡片已成功推送到管理员飞书私聊！",
 	})
+}
+
+func (s *Server) handleAPIClearLogs(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := s.gw.ClearLogs(); err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "日志文件已清空"})
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {

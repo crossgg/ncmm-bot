@@ -1,12 +1,14 @@
 package botcore
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseAdminIDsAndIsAdmin(t *testing.T) {
@@ -258,5 +260,60 @@ func TestAuthPoliciesAcrossPlatforms(t *testing.T) {
 	fsHandler.HandleMessage(ctx, &IncomingMessage{SenderID: "ou_other", ChatID: "oc_chat1", Text: "/help", ChatType: "p2p"})
 	if len(fsAdapter.replies) != 1 || !strings.Contains(fsAdapter.replies[0], "功能菜单") {
 		t.Fatalf("Feishu-A chat_id (oc_) auth failed: %v", fsAdapter.replies)
+	}
+}
+
+func TestManagedLoggerDisableDailyRetentionAndClear(t *testing.T) {
+	dir := t.TempDir()
+	var stdoutBuf bytes.Buffer
+	ml := NewManagedLogger(dir, "tgbot", 64)
+	ml.stdout = &stdoutBuf
+	day := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	ml.nowFunc = func() time.Time { return day }
+	defer ml.Close()
+
+	// 1. 默认关闭写文件：写入 stdout，但不创建任何硬盘日志文件
+	_, _ = ml.Write([]byte("memory-only line\n"))
+	if !strings.Contains(stdoutBuf.String(), "memory-only line") {
+		t.Fatalf("expected stdout to receive log when disabled")
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("expected zero disk files when log_enabled=false, got %d", len(entries))
+	}
+
+	// 2. 预置一个过期的旧日期日志（11天前）和最近3天内的日志，开启 retentionDays=7 应清理过期文件
+	expiredFile := filepath.Join(dir, "tgbot-2026-11-27.log")
+	recentFile := filepath.Join(dir, "tgbot-2026-12-06.log")
+	_ = os.WriteFile(expiredFile, []byte("old\n"), 0644)
+	_ = os.WriteFile(recentFile, []byte("recent\n"), 0644)
+
+	ml.Apply(true, 7)
+	_, _ = ml.Write([]byte("today line 1\n"))
+
+	if _, err := os.Stat(expiredFile); !os.IsNotExist(err) {
+		t.Fatalf("expected expired log %s to be deleted", expiredFile)
+	}
+	if _, err := os.Stat(recentFile); err != nil {
+		t.Fatalf("expected recent log %s to be preserved: %v", recentFile, err)
+	}
+	todayFile := filepath.Join(dir, "tgbot-2026-12-08.log")
+	if data, err := os.ReadFile(todayFile); err != nil || !strings.Contains(string(data), "today line 1") {
+		t.Fatalf("expected today's log file to contain written line, err=%v data=%q", err, string(data))
+	}
+
+	// 3. 超过单文件上限 (64B) 自动切分 .old
+	_, _ = ml.Write([]byte(strings.Repeat("x", 70) + "\n"))
+	if _, err := os.Stat(todayFile + ".old"); err != nil {
+		t.Fatalf("expected size rotation .old file: %v", err)
+	}
+
+	// 4. ClearFiles 释放句柄并清除所有日志及 .old
+	if err := ml.ClearFiles(); err != nil {
+		t.Fatalf("ClearFiles failed: %v", err)
+	}
+	entries, _ = os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("expected all log files cleared, remaining: %d", len(entries))
 	}
 }
